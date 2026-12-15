@@ -1,0 +1,54 @@
+name: Build IconForge
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - run: go vet ./... && go test ./...
+      - name: Compile the Windows x64 executable
+        env:
+          CGO_ENABLED: '0'
+          GOOS: windows
+          GOARCH: amd64
+        run: go build -trimpath -ldflags '-s -w' -o IconForge.exe .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IconForge-windows-x64
+          path: IconForge.exe
+  release:
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Add the verified screenshots to the repository
+        run: |
+          for file in iconforge-queue.jpg iconforge-result.jpg; do
+            base64 --decode "$file.b64" > "$file"
+            git add "$file"
+            git rm "$file.b64"
+          done
+          git config user.name 'Ahmed Sayed'
+          git config user.email 'FBI0NINJA@users.noreply.github.com'
+          git commit -m 'Add IconForge screenshots'
+          git push origin HEAD:main
+      - uses: actions/download-artifact@v4
+        with:
+          name: IconForge-windows-x64
+      - name: Publish v1.0.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create v1.0.0 IconForge.exe \
+            --target "$(git rev-parse HEAD)" \
+            --title 'IconForge 1.0.0' \
+            --notes 'Local PNG and JPG to multi-size ICO conversion. Unsigned Windows x64 build. Conversion and the interface were tested on Linux, not on a Windows device. إنشاء أحمد سيد'
